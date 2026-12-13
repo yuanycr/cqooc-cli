@@ -1,0 +1,43 @@
+{
+  // 把这个文件复制一份、改名为 cqooc.json，再填上自己的账号密码。
+  // 也可以直接双击「配置生成器.html」，图形界面填完导出。
+
+  "accounts": [
+    {
+      "name": "主账号",
+      "username": "你的账号",
+      "password": "你的密码",
+      "host": ""
+    }
+  ],
+
+  // 刷课：0 不刷 / 1 普通(真实时长) / 2 暴力(秒刷) / 3 多任务点(并发)
+  "videoModel": 2,
+  "step": 5,
+  "speed": 1.0,
+  "jitter": 0.15,
+  "delayMs": 2000,
+  "heartbeat": true,
+  "maxNodes": 0,
+  "parallel": 4,
+
+  // 回帖：0 不回 / 1 AI 自动回帖（需要下面的 apiKey）
+  "replyModel": 0,
+  "replyMinSec": 30,
+  "replyMaxSec": 90,
+
+  "includeCourses": [],
+  "excludeCourses": [],
+
+  "ai": {
+    "baseUrl": "https://api.deepseek.com/v1",
+    "apiKey": "",
+    "model": "deepseek-chat",
+    "temperature": 0.9,
+    "system": "",
+    "minLen": 40,
+    "maxLen": 400,
+    "maxTokens": 0,
+    "retry": 3
+  }
+}

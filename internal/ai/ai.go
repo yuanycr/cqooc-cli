@@ -15,40 +15,83 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
 
 // Config 是模型服务配置。
 type Config struct {
-	BaseURL     string  `json:"baseUrl"`     // 例如 https://api.deepseek.com/v1
-	APIKey      string  `json:"apiKey"`      //
-	Model       string  `json:"model"`       // 例如 deepseek-chat
-	Temperature float64 `json:"temperature"` // 默认 0.9，回帖需要一定发散
-	System      string  `json:"system"`      // 可选，覆盖默认人设
-	Retry       int     `json:"retry"`       // 重试次数，默认 3
-	MinLen      int     `json:"minLen"`      // 生成内容最小字数，默认 40
-	MaxLen      int     `json:"maxLen"`      // 生成内容最大字数，默认 160
-	MaxTokens   int     `json:"maxTokens"`   // 单次输出 token 上限，默认 256
+	BaseURL        string  `json:"baseUrl"`     // 例如 https://api.deepseek.com/v1
+	APIKey         string  `json:"apiKey"`      //
+	Model          string  `json:"model"`       // 例如 deepseek-chat
+	Temperature    float64 `json:"temperature"` // 默认 0.9，回帖需要一定发散
+	System         string  `json:"system"`      // 可选，覆盖默认人设
+	Retry          int     `json:"retry"`       // 重试次数，默认 3
+	MinLen         int     `json:"minLen"`      // 生成内容最小字数，默认 40
+	MaxLen         int     `json:"maxLen"`      // 生成内容最大字数，默认 160
+	MaxTokens      int     `json:"maxTokens"`
+	TimeoutSec     int     `json:"timeoutSec"`     // 单次请求超时（秒）
+	NoThinking     bool    `json:"noThinking"`     // 关掉推理模型的思考过程   // 单次输出 token 上限，默认 256
+	Thinking       bool    `json:"thinking"`       // 显式要求按服务商默认思考
+	ThinkingBudget *int    `json:"thinkingBudget"` // 思考强度：0=关闭，>0=token 预算
 }
 
 // Client 是一个最小可用的对话客户端。
 type Client struct {
-	cfg  Config
-	http *http.Client
+	cfg         Config
+	http        *http.Client
+	thinkBudget atomic.Int32 // -1 不发参数，0 关闭，>0 预算
 }
 
 // 全局并发上限，与 yatori 的 AiSem 一致（容量 2）。
 var sem = make(chan struct{}, 2)
 
+// debugAI 读环境变量，方便定位慢在哪一步。
+func debugAI() bool {
+	return os.Getenv("CQOOC_AI_DEBUG") != ""
+}
+
+// resolveThinkingBudget 决定本次请求要不要发思考参数，以及预算多少。
+//
+// 返回 -1 表示不发参数（交给服务商默认），0 表示关闭思考，>0 表示 token 预算。
+// 推理模型默认会写几千 token 的思考，对写回帖纯属浪费，
+// 因此对已知支持的服务商默认给中等预算。
+func resolveThinkingBudget(cfg Config) int32 {
+	if cfg.ThinkingBudget != nil {
+		return int32(*cfg.ThinkingBudget)
+	}
+	if cfg.NoThinking {
+		return 0
+	}
+	if cfg.Thinking {
+		return -1
+	}
+	u := strings.ToLower(cfg.BaseURL)
+	for _, h := range []string{"siliconflow", "dashscope", "aliyuncs", "bigmodel",
+		"volces", "moonshot", "baichuan", "minimax", "11434"} {
+		if strings.Contains(u, h) {
+			return defaultThinkingBudget
+		}
+	}
+	return -1
+}
+
+// errThinkingOnly 表示模型只输出了思考过程，没有正文。
+var errThinkingOnly = errors.New("ai: 模型只输出了思考过程")
+
 // errTruncated 表示模型输出撞到 max_tokens 被截断。
 var errTruncated = errors.New("ai: 输出被长度限制截断")
 
 const (
-	requestTimeout   = 90 * time.Second
+	requestTimeout   = 150 * time.Second
 	maxResponseBytes = 2 << 20
-	defaultMaxTokens = 1024
+	defaultMaxTokens = 4096
+
+	// defaultThinkingBudget 是默认思考预算（中等强度）。
+	defaultThinkingBudget int32 = 512
 )
 
 // New 构造客户端。
@@ -68,17 +111,19 @@ func New(cfg Config) *Client {
 	if cfg.MaxLen <= 0 {
 		cfg.MaxLen = 400
 	}
+	if cfg.TimeoutSec <= 0 {
+		cfg.TimeoutSec = 180
+	}
 	if cfg.MaxTokens <= 0 {
 		// 中文约 1.5 字/token，按 MaxLen 留 1.5 倍余量即可，防止模型写长文
 		cfg.MaxTokens = cfg.MaxLen*3 + 64
-		if cfg.MaxTokens < 128 {
-			cfg.MaxTokens = 128
+		if cfg.MaxTokens < defaultMaxTokens {
+			cfg.MaxTokens = defaultMaxTokens
 		}
 	}
-	return &Client{
-		cfg: cfg,
+	client := &Client{cfg: cfg,
 		http: &http.Client{
-			Timeout: requestTimeout,
+			Timeout: time.Duration(cfg.TimeoutSec) * time.Second,
 			Transport: &http.Transport{
 				MaxIdleConns:        16,
 				MaxIdleConnsPerHost: 8,
@@ -86,6 +131,8 @@ func New(cfg Config) *Client {
 			},
 		},
 	}
+	client.thinkBudget.Store(resolveThinkingBudget(cfg))
+	return client
 }
 
 // Enabled 判断配置是否可用。
@@ -100,11 +147,13 @@ type message struct {
 }
 
 type chatReq struct {
-	Model       string    `json:"model"`
-	Messages    []message `json:"messages"`
-	Temperature float64   `json:"temperature"`
-	MaxTokens   int       `json:"max_tokens"`
-	Stream      bool      `json:"stream"`
+	Model          string    `json:"model"`
+	Messages       []message `json:"messages"`
+	Temperature    float64   `json:"temperature"`
+	MaxTokens      int       `json:"max_tokens"`
+	Stream         bool      `json:"stream"`
+	EnableThinking *bool     `json:"enable_thinking,omitempty"`
+	ThinkingBudget *int      `json:"thinking_budget,omitempty"`
 }
 
 const defaultSystem = `你是一名正在修读在线开放课程的高职学生，正在参与课程的章节讨论。
@@ -157,19 +206,32 @@ func (c *Client) GenerateCtx(ctx context.Context, course, topic, detail string) 
 
 	var lastErr error
 	var lastText string
+	maxTok := c.cfg.MaxTokens
 	for attempt := 0; attempt <= c.cfg.Retry; attempt++ {
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
-		raw, retryable, err := c.chat(ctx, msgs)
+		raw, retryable, err := c.chat(ctx, msgs, maxTok)
 		<-sem
 
 		if err != nil {
 			lastErr = err
+			if errors.Is(err, errThinkingOnly) {
+				// 下一次直接关思考重试
+				c.thinkBudget.Store(0)
+				sleepBackoff(ctx, attempt)
+				continue
+			}
 			if errors.Is(err, errTruncated) {
 				// 被截断：让它写短一点重来
+				if maxTok < 4096 {
+					maxTok *= 2
+					if maxTok > 4096 {
+						maxTok = 4096
+					}
+				}
 				msgs = append(msgs,
 					message{Role: "user", Content: fmt.Sprintf(
 						"回复太长被截断了，请控制在 %d 字以内，直接给正文。",
@@ -369,12 +431,24 @@ func firstHit(text string, words []string) string {
 }
 
 // chat 发一次请求，返回原始文本与是否值得重试。
-func (c *Client) chat(ctx context.Context, msgs []message) (string, bool, error) {
+func (c *Client) chat(ctx context.Context, msgs []message, maxTokens int) (string, bool, error) {
 	body := chatReq{
 		Model:       c.cfg.Model,
 		Messages:    msgs,
 		Temperature: c.cfg.Temperature,
-		MaxTokens:   c.cfg.MaxTokens,
+		MaxTokens:   maxTokens,
+	}
+	// 推理模型先写几千 token 思考才输出正文，对回帖纯属浪费，
+	// 且会把请求拖到超时。可由配置或自动降级关掉。
+	switch b := c.thinkBudget.Load(); {
+	case b == 0:
+		off := false
+		body.EnableThinking = &off
+	case b > 0:
+		on := true
+		budget := int(b)
+		body.EnableThinking = &on
+		body.ThinkingBudget = &budget
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -393,9 +467,14 @@ func (c *Client) chat(ctx context.Context, msgs []message) (string, bool, error)
 		req.Header.Set("Authorization", "Bearer "+c.cfg.APIKey)
 	}
 
+	started := time.Now()
 	res, err := c.http.Do(req)
 	if err != nil {
 		return "", true, fmt.Errorf("ai: %w", err)
+	}
+	if debugAI() {
+		fmt.Fprintf(os.Stderr, "[ai-debug] %s  budget=%d tokens=%d\n",
+			time.Since(started).Round(time.Millisecond), c.thinkBudget.Load(), maxTokens)
 	}
 	defer res.Body.Close()
 
@@ -459,6 +538,10 @@ func parseResponse(payload []byte) (string, error) {
 			if msg, ok := choice["message"].(map[string]any); ok {
 				if t := contentText(msg["content"]); t != "" {
 					return t, nil
+				}
+				// 推理模型只产出了 reasoning_content，正文为空
+				if r := contentText(msg["reasoning_content"]); r != "" {
+					return "", errThinkingOnly
 				}
 				if finish, _ := choice["finish_reason"].(string); finish == "length" {
 					return "", errTruncated

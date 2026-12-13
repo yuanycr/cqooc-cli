@@ -309,8 +309,8 @@ func TestDefaults(t *testing.T) {
 	if c.cfg.MaxLen != 400 {
 		t.Fatalf("MaxLen 默认应为 400，实际 %d", c.cfg.MaxLen)
 	}
-	if c.cfg.MaxTokens != 400*3+64 {
-		t.Fatalf("MaxTokens 应由 MaxLen 推算，实际 %d", c.cfg.MaxTokens)
+	if c.cfg.MaxTokens != 4096 {
+		t.Fatalf("MaxTokens 不应小于 4096，实际 %d", c.cfg.MaxTokens)
 	}
 }
 

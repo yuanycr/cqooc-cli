@@ -1,5 +1,7 @@
 # 本地配置（含明文密码，绝对不要提交）
 cqooc.json
+cqooc.locked.json
+cqooc.new.json
 cqooc.local.json
 .cqooc-state-*.json
 .last-kcid
