@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>cqooc-cli 配置生成器</title>
+<style>
+  :root{
+    --bg:#ffffff; --panel:#f8fafc; --line:#e2e8f0; --fg:#1f2937;
+    --dim:#64748b; --accent:#2563eb; --ok:#059669; --warn:#d97706; --err:#dc2626;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font:14px/1.65 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+  header{padding:22px 28px 14px;border-bottom:1px solid var(--line);background:#fff}
+  h1{margin:0;font-size:19px;font-weight:600}
+  header p{margin:6px 0 0;color:var(--dim);font-size:13px}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:20px;padding:20px 28px 60px;
+       align-items:start}
+  @media(max-width:1000px){main{grid-template-columns:1fr}}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+          padding:16px 18px;margin-bottom:20px}
+  h2{margin:0 0 14px;font-size:14px;color:var(--accent);font-weight:600}
+  label{display:block;margin:12px 0 4px;font-size:13px;color:var(--dim)}
+  input[type=text],input[type=password],input[type=number],textarea,select{
+    width:100%;padding:8px 10px;background:#fff;color:var(--fg);
+    border:1px solid var(--line);border-radius:6px;font:inherit}
+  textarea{resize:vertical;min-height:60px;font-family:ui-monospace,Consolas,monospace}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);
+    box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .hint{color:var(--dim);font-size:12px;margin-top:4px}
+  .radios{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}
+  .radios label{display:flex;align-items:center;gap:6px;margin:0;color:var(--fg)}
+  .chk{display:flex;align-items:center;gap:8px;margin-top:14px;color:var(--fg)}
+  pre{background:#f1f5f9;border:1px solid var(--line);border-radius:8px;
+      padding:14px;overflow:auto;max-height:60vh;margin:0;color:#0f172a;
+      font:12.5px/1.6 ui-monospace,Consolas,monospace;white-space:pre}
+  .btns{display:flex;gap:10px;flex-wrap:wrap}
+  button{padding:9px 16px;border:1px solid var(--line);border-radius:7px;
+         background:#fff;color:var(--fg);font:inherit;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button:hover{filter:brightness(.97)}
+  .msg{margin-top:10px;font-size:12.5px;min-height:18px}
+  .msg.ok{color:var(--ok)} .msg.warn{color:var(--warn)} .msg.err{color:var(--err)}
+  .kbd{background:#f1f5f9;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12px}
+  #drop{position:fixed;inset:0;background:rgba(37,99,235,.08);border:3px dashed var(--accent);
+        display:none;align-items:center;justify-content:center;font-size:20px;color:var(--accent);
+        z-index:99;font-weight:600}
+  #drop.on{display:flex}
+</style>
+</head>
+<body>
+<div id="drop">松开鼠标导入 cqooc.json</div>
+
+<header>
+  <h1>cqooc-cli 配置生成器</h1>
+  <p>把已有的 <span class="kbd">cqooc.json</span> 拖进窗口即可导入修改；也可以从零填写。生成后导出到 cqooc-cli.exe 同一目录。</p>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>账号</h2>
+      <div class="row">
+        <div>
+          <label>备注名</label>
+          <input type="text" id="accName" value="主账号">
+        </div>
+        <div>
+          <label>平台站点</label>
+          <select id="host">
+            <option value="">www.cqooc.com（重庆高教）</option>
+            <option value="https://higher.cq.smartedu.cn">higher.cq.smartedu.cn</option>
+            <option value="https://vocational.cq.smartedu.cn">vocational.cq.smartedu.cn（职教）</option>
+          </select>
+        </div>
+      </div>
+      <label>登录账号</label>
+      <input type="text" id="username" placeholder="手机号 / 工号">
+      <label>登录密码</label>
+      <input type="password" id="password" placeholder="平台登录密码">
+    </section>
+
+    <section>
+      <h2>刷课</h2>
+      <label>模式</label>
+      <div class="radios">
+        <label><input type="radio" name="vm" value="0"> 0 不刷</label>
+        <label><input type="radio" name="vm" value="1"> 1 普通（真实时长）</label>
+        <label><input type="radio" name="vm" value="2" checked> 2 暴力（秒刷）</label>
+        <label><input type="radio" name="vm" value="3"> 3 多任务点（并发）</label>
+      </div>
+      <div class="row">
+        <div><label>步长 step（秒）</label><input type="number" id="step" value="5" min="1"></div>
+        <div><label>倍速 speed</label><input type="number" id="speed" value="1" step="0.1" min="0.5"></div>
+      </div>
+      <div class="row">
+        <div><label>抖动 jitter</label><input type="number" id="jitter" value="0.15" step="0.05" min="0" max="0.9">
+          <div class="hint">0.15 = ±15%，防止上报间隔过于工整</div></div>
+        <div><label>间隔 delayMs</label><input type="number" id="delayMs" value="2000" step="500" min="0">
+          <div class="hint">两个课件之间的等待</div></div>
+      </div>
+      <div class="row">
+        <div><label>单课上限 maxNodes</label><input type="number" id="maxNodes" value="0" min="0">
+          <div class="hint">0 = 不限</div></div>
+        <div><label>并发数 parallel</label><input type="number" id="parallel" value="4" min="1" max="8">
+          <div class="hint">仅多任务点模式生效</div></div>
+        <div>
+          <label>&nbsp;</label>
+          <div class="chk"><input type="checkbox" id="heartbeat" checked><span>发送在线心跳</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>回帖</h2>
+      <label>模式</label>
+      <div class="radios">
+        <label><input type="radio" name="rm" value="0" checked> 0 不回帖</label>
+        <label><input type="radio" name="rm" value="1"> 1 AI 自动回帖</label>
+      </div>
+      <div class="row">
+        <div><label>最小间隔（秒）</label><input type="number" id="replyMinSec" value="30" min="5"></div>
+        <div><label>最大间隔（秒）</label><input type="number" id="replyMaxSec" value="90" min="10"></div>
+      </div>
+      <div class="hint">未回复的话题会全部处理，每个话题只回 1 条。</div>
+    </section>
+
+    <section>
+      <h2>课程筛选（可选）</h2>
+      <label>只刷这些课（includeCourses，一行一个，按课程名匹配）</label>
+      <textarea id="includeCourses" placeholder="留空 = 全部课程"></textarea>
+      <label>排除这些课（excludeCourses）</label>
+      <textarea id="excludeCourses" placeholder="留空 = 不排除"></textarea>
+      <div class="hint">两个只填一个。填了 include 就只刷列出的；只填 exclude 就刷除它们外的。</div>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>AI 回帖（replyModel=1 时必需）</h2>
+      <label>API 地址 baseUrl</label>
+      <select id="aiBase">
+        <option value="https://api.deepseek.com/v1">DeepSeek　https://api.deepseek.com/v1</option>
+        <option value="https://dashscope.aliyuncs.com/compatible-mode/v1">通义千问</option>
+        <option value="https://api.siliconflow.cn/v1">硅基流动</option>
+        <option value="https://open.bigmodel.cn/api/paas/v4">智谱 GLM</option>
+        <option value="https://ark.cn-beijing.volces.com/api/v3">火山方舟豆包</option>
+        <option value="http://127.0.0.1:11434/v1">本地 Ollama</option>
+        <option value="custom">自定义…</option>
+      </select>
+      <input type="text" id="aiBaseCustom" placeholder="自定义 baseUrl，例如 https://xxx/v1" style="margin-top:8px;display:none">
+      <label>API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-...">
+      <div class="row">
+        <div><label>模型 model</label><input type="text" id="model" value="deepseek-chat"></div>
+        <div><label>温度 temperature</label><input type="number" id="temperature" value="0.9" step="0.1" min="0" max="2"></div>
+      </div>
+      <div class="row">
+        <div><label>最少字数 minLen</label><input type="number" id="minLen" value="40" min="0"></div>
+        <div><label>最多字数 maxLen</label><input type="number" id="maxLen" value="400" min="50"></div>
+      </div>
+      <div class="row">
+        <div><label>输出上限 maxTokens</label><input type="number" id="maxTokens" value="0" min="0">
+          <div class="hint">0 = 按 maxLen 自动推算</div></div>
+        <div><label>重试 retry</label><input type="number" id="retry" value="3" min="0"></div>
+      </div>
+      <label>自定义人设 system（留空用内置）</label>
+      <textarea id="system" placeholder="留空即可，内置人设已约束字数、语气、防 AI 腔"></textarea>
+    </section>
+
+    <section>
+      <h2>导入 / 导出</h2>
+      <div class="btns">
+        <button class="primary" onclick="generate()">生成配置</button>
+        <button onclick="downloadOut()">导出配置</button>
+      </div>
+      <div class="msg" id="msg"></div>
+      <div class="msg" id="importMsg"></div>
+      <pre id="out">把 cqooc.json 拖进窗口可导入；点「生成配置」后这里显示结果</pre>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const PRESETS = ['https://api.deepseek.com/v1','https://dashscope.aliyuncs.com/compatible-mode/v1',
+  'https://api.siliconflow.cn/v1','https://open.bigmodel.cn/api/paas/v4',
+  'https://ark.cn-beijing.volces.com/api/v3','http://127.0.0.1:11434/v1'];
+
+/* ---------- JSONC 解析：去注释 + 去尾逗号 ---------- */
+function stripJSONC(src) {
+  let out = '', inStr = false, esc = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (inStr) {
+      out += c;
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') { inStr = true; out += c; continue; }
+    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i++; out += '\n'; continue; }
+    if (c === '/' && src[i + 1] === '*') { i += 2; while (i + 1 < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++; i++; continue; }
+    if (c === '#') { while (i < src.length && src[i] !== '\n') i++; out += '\n'; continue; }
+    out += c;
+  }
+  let res = '', is = false, e2 = false;
+  for (let i = 0; i < out.length; i++) {
+    const c = out[i];
+    if (is) { res += c; if (e2) e2 = false; else if (c === '\\') e2 = true; else if (c === '"') is = false; continue; }
+    if (c === '"') { is = true; res += c; continue; }
+    if (c === ',') {
+      let j = i + 1;
+      while (j < out.length && /\s/.test(out[j])) j++;
+      if (out[j] === '}' || out[j] === ']') continue;
+    }
+    res += c;
+  }
+  return res;
+}
+
+/* ---------- 导入：拖拽 ---------- */
+function importText(text, name) {
+  const msg = $('importMsg');
+  $('msg').textContent = '';
+  let cfg;
+  try {
+    cfg = JSON.parse(stripJSONC(text.replace(/^\uFEFF/, '')));
+  } catch (e) {
+    msg.className = 'msg err';
+    msg.textContent = '✗ 解析失败：' + e.message;
+    return;
+  }
+  applyConfig(cfg);
+  msg.className = 'msg ok';
+  msg.textContent = '✓ 已导入 ' + (name || '配置') + '，可直接修改后点「生成配置」';
+}
+
+function applyConfig(cfg) {
+  const acc = (cfg.accounts && cfg.accounts[0]) || {};
+  setVal('accName', acc.name || '主账号');
+  setVal('username', acc.username || '');
+  setVal('password', acc.password || '');
+
+  const hostSel = $('host');
+  const host = acc.host || '';
+  if ([...hostSel.options].some(o => o.value === host)) {
+    hostSel.value = host;
+  } else if (host) {
+    hostSel.add(new Option(host, host, true, true));
+  } else {
+    hostSel.value = '';
+  }
+
+  setRadio('vm', cfg.videoModel != null ? String(cfg.videoModel) : '0');
+  setVal('step', cfg.step != null ? cfg.step : 5);
+  setVal('speed', cfg.speed != null ? cfg.speed : 1);
+  setVal('jitter', cfg.jitter != null ? cfg.jitter : 0);
+  setVal('delayMs', cfg.delayMs != null ? cfg.delayMs : 2000);
+  setVal('maxNodes', cfg.maxNodes != null ? cfg.maxNodes : 0);
+  setVal('parallel', cfg.parallel != null ? cfg.parallel : 4);
+  $('heartbeat').checked = cfg.heartbeat !== false;
+
+  setRadio('rm', cfg.replyModel != null ? String(cfg.replyModel) : '0');
+  setVal('replyMinSec', cfg.replyMinSec != null ? cfg.replyMinSec : 30);
+  setVal('replyMaxSec', cfg.replyMaxSec != null ? cfg.replyMaxSec : 90);
+
+  $('includeCourses').value = (cfg.includeCourses || []).join('\n');
+  $('excludeCourses').value = (cfg.excludeCourses || []).join('\n');
+
+  const ai = cfg.ai || {};
+  const base = ai.baseUrl || '';
+  if (PRESETS.includes(base)) {
+    $('aiBase').value = base;
+    $('aiBaseCustom').style.display = 'none';
+  } else if (base) {
+    $('aiBase').value = 'custom';
+    $('aiBaseCustom').style.display = 'block';
+    $('aiBaseCustom').value = base;
+  } else {
+    $('aiBase').value = PRESETS[0];
+    $('aiBaseCustom').style.display = 'none';
+  }
+  setVal('apiKey', ai.apiKey || '');
+  setVal('model', ai.model || 'deepseek-chat');
+  setVal('temperature', ai.temperature != null ? ai.temperature : 0.9);
+  setVal('minLen', ai.minLen != null ? ai.minLen : 40);
+  setVal('maxLen', ai.maxLen != null ? ai.maxLen : 400);
+  setVal('maxTokens', ai.maxTokens != null ? ai.maxTokens : 0);
+  setVal('retry', ai.retry != null ? ai.retry : 3);
+  setVal('system', ai.system || '');
+}
+
+function setVal(id, v) { const el = $(id); if (el) el.value = v; }
+function setRadio(name, v) {
+  const el = document.querySelector('input[name=' + name + '][value="' + v + '"]');
+  if (el) el.checked = true;
+}
+
+/* 拖拽事件 */
+let dragDepth = 0;
+window.addEventListener('dragenter', e => {
+  e.preventDefault();
+  dragDepth++;
+  $('drop').classList.add('on');
+});
+window.addEventListener('dragover', e => e.preventDefault());
+window.addEventListener('dragleave', e => {
+  e.preventDefault();
+  dragDepth--;
+  if (dragDepth <= 0) { dragDepth = 0; $('drop').classList.remove('on'); }
+});
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  dragDepth = 0;
+  $('drop').classList.remove('on');
+  const f = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => importText(r.result, f.name);
+  r.readAsText(f, 'utf-8');
+});
+
+/* AI 预设联动 */
+$('aiBase').addEventListener('change', e => {
+  const custom = e.target.value === 'custom';
+  $('aiBaseCustom').style.display = custom ? 'block' : 'none';
+  if (custom) return;
+  const v = e.target.value;
+  if (v.includes('deepseek')) $('model').value = 'deepseek-chat';
+  else if (v.includes('dashscope')) $('model').value = 'qwen-plus';
+  else if (v.includes('siliconflow')) $('model').value = 'Qwen/Qwen2.5-7B-Instruct';
+  else if (v.includes('bigmodel')) $('model').value = 'glm-4-flash';
+  else if (v.includes('volces')) $('model').value = 'doubao-pro-32k';
+  else if (v.includes('11434')) $('model').value = 'qwen2.5';
+});
+
+/* ---------- 生成 ---------- */
+function arr(text) {
+  const lines = text.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return '[]';
+  return '[' + lines.map(s => JSON.stringify(s)).join(', ') + ']';
+}
+
+function generate() {
+  const vm = document.querySelector('input[name=vm]:checked').value;
+  const rm = document.querySelector('input[name=rm]:checked').value;
+  const aiBase = $('aiBase').value === 'custom' ? $('aiBaseCustom').value.trim() : $('aiBase').value;
+
+  const cfg = `{
+  // ========== 账号 ==========
+  "accounts": [
+    {
+      "name": ${JSON.stringify($('accName').value)},
+      "username": ${JSON.stringify($('username').value)},
+      "password": ${JSON.stringify($('password').value)},
+      "host": ${JSON.stringify($('host').value)}
+    }
+  ],
+
+  // ========== 刷课开关 ==========
+  // 0 = 不刷课（只回帖）
+  // 1 = 普通模式：按真实时长推进
+  // 2 = 暴力模式：一次性上报到总时长
+  // 3 = 多任务点：同时推进 N 个课件
+  "videoModel": ${vm},
+
+  "step": ${Number($('step').value) || 5},
+  "speed": ${Number($('speed').value) || 1},
+  "jitter": ${Number($('jitter').value) || 0},
+  "delayMs": ${Number($('delayMs').value) || 0},
+  "heartbeat": ${$('heartbeat').checked},
+  "maxNodes": ${Number($('maxNodes').value) || 0},
+  "parallel": ${Number($('parallel').value) || 4},
+
+  // ========== 回帖开关（与刷课独立）==========
+  // 0 = 不回帖 / 1 = AI 生成后回帖
+  "replyModel": ${rm},
+
+  "replyMinSec": ${Number($('replyMinSec').value) || 30},
+  "replyMaxSec": ${Number($('replyMaxSec').value) || 90},
+
+  // ========== 课程筛选 ==========
+  "includeCourses": ${arr($('includeCourses').value)},
+  "excludeCourses": ${arr($('excludeCourses').value)},
+
+  // ========== AI 回帖 ==========
+  "ai": {
+    "baseUrl": ${JSON.stringify(aiBase)},
+    "apiKey": ${JSON.stringify($('apiKey').value)},
+    "model": ${JSON.stringify($('model').value)},
+    "temperature": ${Number($('temperature').value) || 0.9},
+    "system": ${JSON.stringify($('system').value)},
+    "minLen": ${Number($('minLen').value) || 40},
+    "maxLen": ${Number($('maxLen').value) || 400},
+    "maxTokens": ${Number($('maxTokens').value) || 0},
+    "retry": ${Number($('retry').value) || 0}
+  }
+}`;
+
+  $('out').textContent = cfg;
+  $('importMsg').textContent = '';
+
+  const warns = [];
+  if (!$('username').value.trim()) warns.push('账号没填');
+  if (!$('password').value.trim()) warns.push('密码没填');
+  if (rm === '1' && !$('apiKey').value.trim()) warns.push('回帖已开启但 API Key 为空');
+  if (vm === '1') warns.push('普通模式按真实时长跑，一门 6 小时的课约需 6 小时');
+  const msg = $('msg');
+  if (warns.length) { msg.className = 'msg warn'; msg.textContent = '⚠ ' + warns.join('；'); }
+  else { msg.className = 'msg ok'; msg.textContent = '✓ 配置已生成，点「导出配置」保存'; }
+}
+
+function downloadOut() {
+  const text = $('out').textContent;
+  if (!text || !text.trim().startsWith('{')) {
+    $('msg').className = 'msg warn';
+    $('msg').textContent = '请先点「生成配置」';
+    return;
+  }
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'cqooc.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  $('msg').className = 'msg ok';
+  $('msg').textContent = '✓ 已导出 cqooc.json';
+}
+</script>
+</body>
+</html>
