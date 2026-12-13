@@ -1,5 +1,8 @@
 # cqooc-cli
 
+Repo: <https://github.com/yuanycr/cqooc-cli>
+
+
 重庆智慧教育平台（`www.cqooc.com` / `higher.cq.smartedu.cn`）课程工具，Go 重写版，**零第三方依赖**。
 
 两个独立开关，编号规则一致：

@@ -110,7 +110,7 @@ const defaultConfig = `{
 const (
 	appName = "cqooc-cli"
 	appVer  = "v1.0.0"
-	repoURL = "https://github.com/yuanglove/cqooc-cli"
+	repoURL = "https://github.com/yuanycr/cqooc-cli"
 )
 
 // printBanner 打印启动公告。
